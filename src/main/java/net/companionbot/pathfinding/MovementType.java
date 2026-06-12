@@ -6,6 +6,7 @@ package net.companionbot.pathfinding;
  */
 public enum MovementType {
     WALK,           // Normal walking on flat ground
+    WALK_DIAGONAL,  // Diagonal walking
     JUMP_UP,        // Jump up 1 block
     DROP_DOWN,      // Drop down 1-3 blocks
     LADDER_CLIMB,   // Climb a ladder or vine

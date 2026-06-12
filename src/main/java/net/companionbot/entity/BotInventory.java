@@ -162,7 +162,7 @@ public class BotInventory {
             if (!slots[i].isEmpty()) {
                 NbtCompound tag = new NbtCompound();
                 tag.putInt("Slot", i);
-                slots[i].writeToNbt(tag);
+                tag.put("Item", slots[i].toNbt(bot.getRegistryManager()));
                 list.add(tag);
             }
         }
@@ -175,8 +175,9 @@ public class BotInventory {
         for (int i = 0; i < list.size(); i++) {
             NbtCompound tag = list.getCompound(i);
             int slot = tag.getInt("Slot");
-            if (slot >= 0 && slot < slots.length) {
-                slots[slot] = ItemStack.fromNbt(bot.getRegistryManager(), tag).orElse(ItemStack.EMPTY);
+            if (slot >= 0 && slot < slots.length && tag.contains("Item")) {
+                ItemStack.fromNbt(bot.getRegistryManager(), tag.getCompound("Item"))
+                    .ifPresent(stack -> slots[slot] = stack);
             }
         }
     }
