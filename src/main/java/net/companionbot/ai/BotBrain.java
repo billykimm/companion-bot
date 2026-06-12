@@ -6,6 +6,8 @@ import net.companionbot.engine.*;
 import net.companionbot.pathfinding.*;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -48,6 +50,17 @@ public class BotBrain {
     private BlockPos targetPos = null;
     private net.minecraft.entity.Entity targetEntity = null;
     private String miningTarget = "";
+
+    // Auto-defense system
+    private TaskType previousTask = TaskType.IDLE;   // Task before combat interrupt
+    private String previousTaskArgs = "";
+    private LivingEntity threatTarget = null;        // Current threat we're fighting
+    private int defenseTicks = 0;                     // Ticks spent in auto-defense
+    private int lastDamageTick = -1000;               // Tick when we last took damage
+    private float lastHealth = 20f;                   // Health last tick (for damage detection)
+    private static final int DEFENSE_TIMEOUT = 200;   // 10 seconds max fighting before resuming
+    private static final double THREAT_RANGE = 6.0;   // Range to detect threats
+    private static final double SAFE_RANGE = 8.0;     // Range to consider area safe
 
     private BotBrain() {
         this.pathFinder = new PathFinder();
@@ -141,7 +154,7 @@ public class BotBrain {
 
     /**
      * Main AI tick — called every client tick from the mixin.
-     * Delegates to the appropriate engine based on current task.
+     * Handles auto-defense, auto-eat, then delegates to task engines.
      */
     public void tick() {
         if (!running) return;
@@ -153,7 +166,17 @@ public class BotBrain {
             return;
         }
 
-        // Auto-eat if hungry
+        // ── Damage Detection ──
+        float currentHealth = player.getHealth();
+        if (currentHealth < lastHealth - 0.5f) {
+            // We took damage!
+            lastDamageTick = (int) (MinecraftClient.getInstance().world != null
+                ? MinecraftClient.getInstance().world.getTime() : 0);
+            forceMsg("§cTook damage! HP: " + String.format("%.0f", currentHealth));
+        }
+        lastHealth = currentHealth;
+
+        // ── Auto-Eat ──
         if (PlayerController.getInstance().getHunger() < 8) {
             int foodSlot = PlayerController.getInstance().findFood();
             if (foodSlot >= 0) {
@@ -162,7 +185,26 @@ public class BotBrain {
             }
         }
 
-        // Tick the current task engine
+        // ── Auto-Defense System ──
+        // If we're NOT in PvP mode and we detect a threat, interrupt to fight
+        if (currentTask != TaskType.PVP && currentTask != TaskType.RETREAT) {
+            LivingEntity threat = detectThreat(player);
+
+            if (threat != null) {
+                // We have a threat — enter auto-defense mode
+                if (currentTask != TaskType.AUTO_DEFEND) {
+                    // Save current task to resume later
+                    previousTask = currentTask;
+                    previousTaskArgs = taskArgs;
+                    currentTask = TaskType.AUTO_DEFEND;
+                    threatTarget = threat;
+                    defenseTicks = 0;
+                    forceMsg("§cThreat detected: " + threat.getName().getString() + " — fighting back!");
+                }
+            }
+        }
+
+        // ── Tick Current Task ──
         switch (currentTask) {
             case IDLE -> tickIdle();
             case FOLLOW -> followEngine.tick();
@@ -171,6 +213,7 @@ public class BotBrain {
             case PVP -> combatEngine.tick();
             case PARKOUR -> parkourEngine.tick();
             case RETREAT -> tickRetreat();
+            case AUTO_DEFEND -> tickAutoDefend(player);
             default -> {
                 sendMsg("Unknown task type, stopping");
                 cancelCurrentTask();
@@ -179,6 +222,150 @@ public class BotBrain {
 
         // Apply controller state
         PlayerController.getInstance().tick();
+    }
+
+    // ── Threat Detection ──
+
+    /**
+     * Detect nearby threats — hostile mobs targeting us or players attacking us.
+     * Returns the closest threat, or null if area is safe.
+     */
+    private LivingEntity detectThreat(ClientPlayerEntity player) {
+        // Check if we recently took damage (within 3 seconds)
+        long currentTick = MinecraftClient.getInstance().world != null
+            ? MinecraftClient.getInstance().world.getTime() : 0;
+        boolean recentlyDamaged = (currentTick - lastDamageTick) < 60; // 3 seconds
+
+        // Find nearby hostile mobs
+        LivingEntity closestThreat = null;
+        double closestDist = recentlyDamaged ? THREAT_RANGE + 2 : THREAT_RANGE;
+
+        for (LivingEntity entity : player.getWorld().getEntitiesByClass(
+                LivingEntity.class, player.getBoundingBox().expand(THREAT_RANGE + 2), e -> true)) {
+
+            if (entity == player) continue;
+            if (!entity.isAlive()) continue;
+
+            double dist = entity.squaredDistanceTo(player);
+
+            // Threat conditions:
+            // 1. Hostile mob that's targeting us
+            if (entity instanceof MobEntity mob && mob.getTarget() == player) {
+                if (dist < closestDist * closestDist) {
+                    closestDist = Math.sqrt(dist);
+                    closestThreat = entity;
+                }
+            }
+            // 2. Any mob that recently hurt us (even if not targeting yet)
+            else if (recentlyDamaged && entity instanceof MobEntity mob
+                     && dist < (THREAT_RANGE + 2) * (THREAT_RANGE + 2)) {
+                // Be more cautious — any mob near us when we took damage
+                if (closestThreat == null || dist < closestThreat.squaredDistanceTo(player)) {
+                    closestThreat = entity;
+                    closestDist = Math.sqrt(dist);
+                }
+            }
+        }
+
+        return closestThreat;
+    }
+
+    /**
+     * Auto-defense tick — fight the threat, then resume previous task.
+     */
+    private void tickAutoDefend(ClientPlayerEntity player) {
+        defenseTicks++;
+
+        // Check if threat is gone
+        if (threatTarget == null || !threatTarget.isAlive()
+            || threatTarget.squaredDistanceTo(player) > SAFE_RANGE * SAFE_RANGE) {
+            // Threat eliminated or fled — resume previous task
+            resumePreviousTask();
+            return;
+        }
+
+        // Check if we've been fighting too long
+        if (defenseTicks > DEFENSE_TIMEOUT) {
+            forceMsg("§eDefense timeout — resuming task");
+            resumePreviousTask();
+            return;
+        }
+
+        // Check if health is critically low
+        if (player.getHealth() < 5.0f) {
+            forceMsg("§cLow HP during defense — retreating!");
+            previousTask = currentTask;
+            previousTaskArgs = taskArgs;
+            startTask(TaskType.RETREAT, "");
+            return;
+        }
+
+        // Fight the threat using combat engine logic
+        PlayerController ctrl = PlayerController.getInstance();
+
+        // Look at the threat
+        ctrl.lookAtPosition(threatTarget.getEyePos());
+
+        // Select best weapon
+        int weaponSlot = ctrl.findBestWeapon();
+        if (weaponSlot >= 0) {
+            ctrl.setHeldSlot(weaponSlot);
+        }
+
+        double dist = player.getPos().distanceTo(threatTarget.getPos());
+
+        if (dist > 3.5) {
+            // Too far — close distance
+            ctrl.sprintForward();
+            if (ctrl.isOnGround()) {
+                ctrl.jump();
+            }
+        } else {
+            // In range — circle strafe and attack
+            if (defenseTicks % 20 < 10) {
+                ctrl.strafeRight(0.6f);
+            } else {
+                ctrl.strafeLeft(0.6f);
+            }
+            ctrl.moveForward(0.3f);
+
+            // Attack with crit timing
+            if (!player.isOnGround() && player.getVelocity().y < 0) {
+                // Falling — crit hit!
+                ctrl.attack();
+                MinecraftClient client = MinecraftClient.getInstance();
+                if (client.interactionManager != null) {
+                    client.interactionManager.attackEntity(player, threatTarget);
+                }
+            } else if (player.isOnGround()) {
+                // Jump to set up crit
+                ctrl.jump();
+                ctrl.attack();
+            }
+        }
+    }
+
+    /**
+     * Resume the previous task after auto-defense.
+     */
+    private void resumePreviousTask() {
+        threatTarget = null;
+        defenseTicks = 0;
+
+        if (previousTask != TaskType.IDLE && previousTask != TaskType.AUTO_DEFEND) {
+            forceMsg("§aThreat eliminated — resuming " + previousTask.name().toLowerCase());
+            TaskType resume = previousTask;
+            String args = previousTaskArgs;
+            previousTask = TaskType.IDLE;
+            previousTaskArgs = "";
+            // Restart the previous task
+            startTask(resume, args);
+        } else {
+            currentTask = TaskType.IDLE;
+            previousTask = TaskType.IDLE;
+            previousTaskArgs = "";
+            cancelCurrentTask();
+        }
     }
 
     private void tickIdle() {
