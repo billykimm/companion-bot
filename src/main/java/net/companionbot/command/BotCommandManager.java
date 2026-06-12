@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.companionbot.ai.BotManager;
 import net.companionbot.ai.TaskType;
 import net.companionbot.entity.BotEntity;
@@ -111,7 +112,7 @@ public class BotCommandManager {
 
     // ==================== COMMAND IMPLEMENTATIONS ====================
 
-    private static int spawnBot(CommandContext<ServerCommandSource> ctx) {
+    private static int spawnBot(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         ServerCommandSource source = ctx.getSource();
         ServerPlayerEntity player = source.getPlayerOrThrow();
         ServerWorld world = player.getServerWorld();
@@ -145,7 +146,7 @@ public class BotCommandManager {
         return 1;
     }
 
-    private static int mineOre(CommandContext<ServerCommandSource> ctx, String ore, int count) {
+    private static int mineOre(CommandContext<ServerCommandSource> ctx, String ore, int count) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         Optional<BotEntity> botOpt = BotManager.getInstance().getBotForPlayer(player.getUuid());
 
@@ -162,7 +163,7 @@ public class BotCommandManager {
         return 1;
     }
 
-    private static int pvpNearby(CommandContext<ServerCommandSource> ctx) {
+    private static int pvpNearby(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         Optional<BotEntity> botOpt = BotManager.getInstance().getBotForPlayer(player.getUuid());
 
@@ -178,7 +179,7 @@ public class BotCommandManager {
         return 1;
     }
 
-    private static int pvpTarget(CommandContext<ServerCommandSource> ctx, String targetName) {
+    private static int pvpTarget(CommandContext<ServerCommandSource> ctx, String targetName) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         Optional<BotEntity> botOpt = BotManager.getInstance().getBotForPlayer(player.getUuid());
 
@@ -195,7 +196,7 @@ public class BotCommandManager {
         return 1;
     }
 
-    private static int toggleParkour(CommandContext<ServerCommandSource> ctx) {
+    private static int toggleParkour(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         Optional<BotEntity> botOpt = BotManager.getInstance().getBotForPlayer(player.getUuid());
 
@@ -212,7 +213,7 @@ public class BotCommandManager {
         return 1;
     }
 
-    private static int followOwner(CommandContext<ServerCommandSource> ctx) {
+    private static int followOwner(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         Optional<BotEntity> botOpt = BotManager.getInstance().getBotForPlayer(player.getUuid());
 
@@ -227,7 +228,7 @@ public class BotCommandManager {
         return 1;
     }
 
-    private static int stopBot(CommandContext<ServerCommandSource> ctx) {
+    private static int stopBot(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         Optional<BotEntity> botOpt = BotManager.getInstance().getBotForPlayer(player.getUuid());
 
@@ -241,7 +242,7 @@ public class BotCommandManager {
         return 1;
     }
 
-    private static int comeToOwner(CommandContext<ServerCommandSource> ctx) {
+    private static int comeToOwner(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         Optional<BotEntity> botOpt = BotManager.getInstance().getBotForPlayer(player.getUuid());
 
@@ -258,7 +259,7 @@ public class BotCommandManager {
         return 1;
     }
 
-    private static int gotoCoords(CommandContext<ServerCommandSource> ctx, int x, int y, int z) {
+    private static int gotoCoords(CommandContext<ServerCommandSource> ctx, int x, int y, int z) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         Optional<BotEntity> botOpt = BotManager.getInstance().getBotForPlayer(player.getUuid());
 
@@ -274,7 +275,7 @@ public class BotCommandManager {
         return 1;
     }
 
-    private static int showInventory(CommandContext<ServerCommandSource> ctx) {
+    private static int showInventory(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         Optional<BotEntity> botOpt = BotManager.getInstance().getBotForPlayer(player.getUuid());
 
@@ -289,14 +290,14 @@ public class BotCommandManager {
         return 1;
     }
 
-    private static int giveItem(CommandContext<ServerCommandSource> ctx, String item, int count) {
+    private static int giveItem(CommandContext<ServerCommandSource> ctx, String item, int count) throws CommandSyntaxException {
         // Simplified — transfer items from player to bot
         ctx.getSource().sendFeedback(() ->
             Text.literal("§7[Bot] §fGive command received (implement item transfer)"), false);
         return 1;
     }
 
-    private static int showStatus(CommandContext<ServerCommandSource> ctx) {
+    private static int showStatus(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         Optional<BotEntity> botOpt = BotManager.getInstance().getBotForPlayer(player.getUuid());
 
@@ -319,7 +320,7 @@ public class BotCommandManager {
         return 1;
     }
 
-    private static int despawnBot(CommandContext<ServerCommandSource> ctx) {
+    private static int despawnBot(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         Optional<BotEntity> botOpt = BotManager.getInstance().getBotForPlayer(player.getUuid());
 
