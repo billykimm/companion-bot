@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "companion-bot",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "name": "CompanionBot",
   "description": "A Baritone-like player automation mod with parkour and PvP — controls YOUR character to mine, fight, and parkour",
   "authors": ["CompanionBot Team"],

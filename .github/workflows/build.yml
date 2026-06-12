@@ -35,30 +35,22 @@ jobs:
           path: build/libs/*.jar
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.0
-          name: "CompanionBot v2.0.0 — Baritone-Style Player Controller"
+          tag_name: ${{ github.ref_name }}
+          name: "CompanionBot ${{ github.ref_name }}"
           body: |
-            ## 🤖 CompanionBot v2.0.0 — Fabric 1.21
+            ## CompanionBot ${{ github.ref_name }} — Fabric 1.21
 
-            **Complete rewrite!** Now works like Baritone — controls YOUR character directly instead of spawning a bot entity.
-
-            ### What's New in v2.0
-            - **Baritone-style player control** — takes over your WASD + camera
-            - **Client-side commands** — works in singleplayer AND multiplayer
-            - **A* Pathfinding** — smart movement with cost model
-            - **Parkour** — sprint-jump 2-4 block gaps, neo jumps, water bucket clutch
-            - **PvP** — circle strafing, crit timing, weapon selection, auto-eat
-            - **Mining** — `/bot mine diamond 100` with strip mining and vein following
-            - **Follow** — follow nearest player with obstacle avoidance
+            Baritone-style player automation with pathfinding, parkour, PvP, mining, and auto-defense.
 
             ### Install
-            1. Download `companion-bot-2.0.0.jar` below
+            1. Download the `.jar` below (NOT the `-sources` one)
             2. Download [Fabric API](https://modrinth.com/mod/fabric-api/version/0.100.0+1.21)
             3. Put both in `.minecraft/mods/`
-            4. Launch Fabric 1.21 → type `/bot help`
+            4. **Delete any old companion-bot jars** (e.g. companion-bot-1.0.0.jar)
+            5. Launch Fabric 1.21 → type `/bot help`
 
             ### Commands
             | Command | Description |
@@ -71,8 +63,16 @@ jobs:
             | `/bot come` | Come to your position |
             | `/bot stop` | Stop all tasks, regain control |
             | `/bot emergency` | Emergency stop |
-            | `/bot status` | Show current AI status |
+            | `/bot status` | Show current AI status + HP |
             | `/bot help` | Show all commands |
+
+            ### Auto-Defense
+            If you're mining and a zombie attacks, the bot will:
+            1. Detect the threat (hostile mob targeting you)
+            2. Switch to combat — circle strafe + crit attacks
+            3. Kill the threat
+            4. Resume mining automatically
+            5. If HP is critical (<5), retreat to safety
 
             ### Quick Start
             ```

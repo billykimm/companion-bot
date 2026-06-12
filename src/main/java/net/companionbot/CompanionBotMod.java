@@ -10,7 +10,7 @@ import net.fabricmc.api.ModInitializer;
 public class CompanionBotMod implements ModInitializer {
 
     public static final String MOD_ID = "companion-bot";
-    public static final String MOD_VERSION = "2.0.0";
+    public static final String MOD_VERSION = "2.0.1";
 
     @Override
     public void onInitialize() {
