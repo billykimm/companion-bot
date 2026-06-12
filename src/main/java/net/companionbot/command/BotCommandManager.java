@@ -155,7 +155,7 @@ public class BotCommandManager {
         }
 
         BotEntity bot = botOpt.get();
-        bot.getBrain().setTask(TaskType.MINE, ore + ":" + count);
+        bot.getBotBrain().setTask(TaskType.MINE, ore + ":" + count);
 
         ctx.getSource().sendFeedback(() ->
             Text.literal("§7[Bot] §eMining " + count + "x " + ore + "..."), false);
@@ -172,7 +172,7 @@ public class BotCommandManager {
         }
 
         BotEntity bot = botOpt.get();
-        bot.getBrain().setTask(TaskType.PVP, "nearest");
+        bot.getBotBrain().setTask(TaskType.PVP, "nearest");
 
         ctx.getSource().sendFeedback(() -> Text.literal("§7[Bot] §cPvP mode engaged! Attacking nearest hostile."), false);
         return 1;
@@ -188,7 +188,7 @@ public class BotCommandManager {
         }
 
         BotEntity bot = botOpt.get();
-        bot.getBrain().setTask(TaskType.PVP, targetName);
+        bot.getBotBrain().setTask(TaskType.PVP, targetName);
 
         ctx.getSource().sendFeedback(() ->
             Text.literal("§7[Bot] §cPvP mode: targeting " + targetName), false);
@@ -205,7 +205,7 @@ public class BotCommandManager {
         }
 
         BotEntity bot = botOpt.get();
-        boolean parkour = bot.getBrain().toggleParkour();
+        boolean parkour = bot.getBotBrain().toggleParkour();
 
         ctx.getSource().sendFeedback(() ->
             Text.literal("§7[Bot] §bParkour mode: " + (parkour ? "§aON" : "§cOFF")), false);
@@ -221,7 +221,7 @@ public class BotCommandManager {
             return 0;
         }
 
-        botOpt.get().getBrain().setTask(TaskType.FOLLOW, player.getName().getString());
+        botOpt.get().getBotBrain().setTask(TaskType.FOLLOW, player.getName().getString());
 
         ctx.getSource().sendFeedback(() -> Text.literal("§7[Bot] §aFollowing you!"), false);
         return 1;
@@ -236,7 +236,7 @@ public class BotCommandManager {
             return 0;
         }
 
-        botOpt.get().getBrain().setIdle();
+        botOpt.get().getBotBrain().setIdle();
         ctx.getSource().sendFeedback(() -> Text.literal("§7[Bot] §7Stopped all tasks."), false);
         return 1;
     }
@@ -252,7 +252,7 @@ public class BotCommandManager {
 
         BotEntity bot = botOpt.get();
         BlockPos target = player.getBlockPos();
-        bot.getBrain().setTask(TaskType.GOTO, target.getX() + ":" + target.getY() + ":" + target.getZ());
+        bot.getBotBrain().setTask(TaskType.GOTO, target.getX() + ":" + target.getY() + ":" + target.getZ());
 
         ctx.getSource().sendFeedback(() -> Text.literal("§7[Bot] §aComing to you!"), false);
         return 1;
@@ -267,7 +267,7 @@ public class BotCommandManager {
             return 0;
         }
 
-        botOpt.get().getBrain().setTask(TaskType.GOTO, x + ":" + y + ":" + z);
+        botOpt.get().getBotBrain().setTask(TaskType.GOTO, x + ":" + y + ":" + z);
 
         ctx.getSource().sendFeedback(() ->
             Text.literal("§7[Bot] §aGoing to " + x + ", " + y + ", " + z), false);
@@ -306,9 +306,9 @@ public class BotCommandManager {
         }
 
         BotEntity bot = botOpt.get();
-        TaskType task = bot.getBrain().getCurrentTask();
+        TaskType task = bot.getBotBrain().getCurrentTask();
         String taskStr = task != null ? task.name() : "IDLE";
-        boolean parkour = bot.getBrain().isParkourEnabled();
+        boolean parkour = bot.getBotBrain().isParkourEnabled();
 
         player.sendMessage(Text.literal("§7[Bot] §fStatus:"), false);
         player.sendMessage(Text.literal("§7  Task: §e" + taskStr), false);

@@ -182,7 +182,7 @@ public class ParkourEngine {
     }
 
     private void lookAtTarget(Vec3d target) {
-        Vec3d eyePos = bot.getPos().add(0, bot.getStandingEyeHeight(), 0);
+        Vec3d eyePos = bot.getPos().add(0.0, bot.getStandingEyeHeight(), 0.0);
         Vec3d delta = target.subtract(eyePos);
         double horizontalDist = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
         float yaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));

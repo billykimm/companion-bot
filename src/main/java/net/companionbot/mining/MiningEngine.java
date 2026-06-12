@@ -397,18 +397,18 @@ public class MiningEngine {
         Map.entry("ancient_debris", Blocks.ANCIENT_DEBRIS)
     );
 
-    private static final Map<String, Item> ORE_ITEMS = Map.of(
-        "diamond", Items.DIAMOND,
-        "iron", Items.RAW_IRON,
-        "gold", Items.RAW_GOLD,
-        "emerald", Items.EMERALD,
-        "lapis", Items.LAPIS_LAZULI,
-        "redstone", Items.REDSTONE,
-        "coal", Items.COAL,
-        "copper", Items.RAW_COPPER,
-        "netherite", Items.NETHERITE_SCRAP,
-        "quartz", Items.QUARTZ,
-        "ancient_debris", Items.ANCIENT_DEBRIS
+    private static final Map<String, Item> ORE_ITEMS = Map.ofEntries(
+        Map.entry("diamond", Items.DIAMOND),
+        Map.entry("iron", Items.RAW_IRON),
+        Map.entry("gold", Items.RAW_GOLD),
+        Map.entry("emerald", Items.EMERALD),
+        Map.entry("lapis", Items.LAPIS_LAZULI),
+        Map.entry("redstone", Items.REDSTONE),
+        Map.entry("coal", Items.COAL),
+        Map.entry("copper", Items.RAW_COPPER),
+        Map.entry("netherite", Items.NETHERITE_SCRAP),
+        Map.entry("quartz", Items.QUARTZ),
+        Map.entry("ancient_debris", Items.ANCIENT_DEBRIS)
     );
 
     public static Block getOreBlock(String name) {

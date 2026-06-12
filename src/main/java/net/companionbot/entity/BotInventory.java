@@ -1,7 +1,6 @@
 package net.companionbot.entity;
 
 import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -25,12 +24,7 @@ public class BotInventory {
 
     // ==================== ADD / REMOVE ====================
 
-    /**
-     * Add an item to the first available slot.
-     * Returns leftover that couldn't be added.
-     */
     public ItemStack addItem(ItemStack stack) {
-        // First, try to merge into existing stacks
         for (int i = 0; i < 36; i++) {
             if (slots[i].isOf(stack.getItem()) && slots[i].getCount() < slots[i].getMaxCount()) {
                 int space = slots[i].getMaxCount() - slots[i].getCount();
@@ -40,33 +34,23 @@ public class BotInventory {
                 if (stack.isEmpty()) return ItemStack.EMPTY;
             }
         }
-        // Then, try empty slots
         for (int i = 0; i < 36; i++) {
             if (slots[i].isEmpty()) {
                 slots[i] = stack.copy();
                 return ItemStack.EMPTY;
             }
         }
-        return stack; // Full inventory, return leftover
+        return stack;
     }
 
-    /**
-     * Count how many of a specific item the bot has.
-     */
     public int countItem(Item item) {
         int total = 0;
         for (int i = 0; i < 36; i++) {
-            if (slots[i].isOf(item)) {
-                total += slots[i].getCount();
-            }
+            if (slots[i].isOf(item)) total += slots[i].getCount();
         }
         return total;
     }
 
-    /**
-     * Remove up to 'count' of a specific item from inventory.
-     * Returns how many were actually removed.
-     */
     public int removeItem(Item item, int count) {
         int removed = 0;
         for (int i = 0; i < 36 && removed < count; i++) {
@@ -82,38 +66,24 @@ public class BotInventory {
 
     // ==================== TOOLS ====================
 
-    /**
-     * Find the best tool for mining a block.
-     * Returns the hotbar slot index, or -1 if no tool found.
-     */
     public int findBestTool() {
         int bestSlot = -1;
         float bestSpeed = 1.0f;
-
-        for (int i = 0; i < 9; i++) { // Hotbar only
+        for (int i = 0; i < 9; i++) {
             ItemStack stack = slots[i];
             if (stack.isEmpty()) continue;
-            float speed = stack.getMiningSpeedMultiplier(bot.getWorld().getBlockState(
-                bot.getBlockPos().down())); // Simplified — real impl checks target block
-            if (speed > bestSpeed) {
-                bestSpeed = speed;
-                bestSlot = i;
-            }
+            float speed = stack.getMiningSpeedMultiplier(bot.getWorld().getBlockState(bot.getBlockPos().down()));
+            if (speed > bestSpeed) { bestSpeed = speed; bestSlot = i; }
         }
         return bestSlot;
     }
 
-    /**
-     * Find the best weapon in inventory for PvP.
-     */
     public int findBestWeapon() {
         int bestSlot = -1;
         float bestDamage = 1.0f;
-
         for (int i = 0; i < 9; i++) {
             ItemStack stack = slots[i];
             if (stack.isEmpty()) continue;
-            // Check if it's a weapon (sword > axe > other)
             float damage = 1.0f;
             if (stack.isOf(Items.NETHERITE_SWORD)) damage = 8.0f;
             else if (stack.isOf(Items.DIAMOND_SWORD)) damage = 7.0f;
@@ -124,22 +94,16 @@ public class BotInventory {
             else if (stack.isOf(Items.DIAMOND_AXE)) damage = 9.0f;
             else if (stack.isOf(Items.IRON_AXE)) damage = 9.0f;
             else if (stack.isOf(Items.STONE_AXE)) damage = 9.0f;
-
-            if (damage > bestDamage) {
-                bestDamage = damage;
-                bestSlot = i;
-            }
+            if (damage > bestDamage) { bestDamage = damage; bestSlot = i; }
         }
         return bestSlot;
     }
 
-    /**
-     * Check if bot has food and return the slot.
-     */
     public int findFood() {
         for (int i = 0; i < 36; i++) {
-            if (!slots[i].isEmpty() && slots[i].getItem().getComponents().getFoodComponent() != null) {
-                return i;
+            if (!slots[i].isEmpty()) {
+                var food = slots[i].getItem().getComponents().get(net.minecraft.component.DataComponentTypes.FOOD);
+                if (food != null) return i;
             }
         }
         return -1;
@@ -147,9 +111,6 @@ public class BotInventory {
 
     // ==================== EQUIP ====================
 
-    /**
-     * Equip the item at the given slot to the appropriate armor slot.
-     */
     public void equipArmor(int slot) {
         ItemStack stack = slots[slot];
         EquipmentSlot armorSlot = getArmorSlot(stack);
@@ -177,9 +138,6 @@ public class BotInventory {
         return null;
     }
 
-    /**
-     * Sync inventory items to the entity equipment slots for rendering.
-     */
     public void syncEquipment() {
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             int idx = 36 + slot.getEntitySlotId();
@@ -187,23 +145,13 @@ public class BotInventory {
         }
     }
 
-    /**
-     * Get the ItemStack at a specific slot index.
-     */
     public ItemStack getItem(int slot) {
-        if (slot >= 0 && slot < slots.length) {
-            return slots[slot];
-        }
+        if (slot >= 0 && slot < slots.length) return slots[slot];
         return ItemStack.EMPTY;
     }
 
-    /**
-     * Set the ItemStack at a specific slot index.
-     */
     public void setItem(int slot, ItemStack stack) {
-        if (slot >= 0 && slot < slots.length) {
-            slots[slot] = stack;
-        }
+        if (slot >= 0 && slot < slots.length) slots[slot] = stack;
     }
 
     // ==================== NBT ====================
@@ -214,7 +162,7 @@ public class BotInventory {
             if (!slots[i].isEmpty()) {
                 NbtCompound tag = new NbtCompound();
                 tag.putInt("Slot", i);
-                slots[i].encodeAllowEmpty(tag);
+                slots[i].encodeAllowEmpty(bot.getRegistryManager(), tag);
                 list.add(tag);
             }
         }
@@ -227,7 +175,7 @@ public class BotInventory {
             NbtCompound tag = list.getCompound(i);
             int slot = tag.getInt("Slot");
             if (slot >= 0 && slot < slots.length) {
-                slots[slot] = ItemStack.fromNbt(tag).orElse(ItemStack.EMPTY);
+                slots[slot] = ItemStack.fromNbt(bot.getRegistryManager(), tag).orElse(ItemStack.EMPTY);
             }
         }
     }

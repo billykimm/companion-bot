@@ -1,17 +1,15 @@
 package net.companionbot.entity;
 
+import net.companionbot.CompanionBotMod;
 import net.companionbot.ai.BotBrain;
 import net.companionbot.ai.BotManager;
 import net.companionbot.ai.TaskType;
-import net.minecraft.block.BlockState;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.world.ServerWorld;
@@ -25,8 +23,6 @@ import net.minecraft.entity.EntityDimensions;
 import net.minecraft.entity.attribute.DefaultAttributeContainer;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.boss.WitherEntity;
-import net.minecraft.entity.boss.dragon.EnderDragonEntity;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.util.Identifier;
@@ -47,8 +43,8 @@ public class BotEntity extends MobEntity {
             .build()
     );
 
-    // The AI brain controlling this bot
-    private BotBrain brain;
+    // The AI brain controlling this bot — renamed to avoid clash with LivingEntity.getBrain()
+    private BotBrain botBrain;
     // The player who owns this bot
     private UUID ownerUuid;
     // Bot inventory (36 slots like a player)
@@ -61,37 +57,32 @@ public class BotEntity extends MobEntity {
 
     // Combat state
     private LivingEntity combatTarget;
-    private boolean isSprinting = false;
-    private boolean isJumping = false;
 
     public BotEntity(EntityType<? extends BotEntity> entityType, World world) {
         super(entityType, world);
         this.inventory = new BotInventory(this);
         this.setCustomName(Text.literal("Companion"));
         this.setCustomNameVisible(true);
-        // Bots don't despawn
         this.setPersistent();
     }
 
     public static DefaultAttributeContainer createBotAttributes() {
         return MobEntity.createMobAttributes()
             .add(EntityAttributes.GENERIC_MAX_HEALTH, 20.0)
-            .add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.287)  // Player walk speed
-            .add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 5.0)      // Same as player fist... we'll use weapon damage
-            .add(EntityAttributes.GENERIC_FOLLOW_RANGE, 64.0)      // Long range for pathfinding
+            .add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.287)
+            .add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 5.0)
+            .add(EntityAttributes.GENERIC_FOLLOW_RANGE, 64.0)
             .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 0.0)
-            .add(EntityAttributes.GENERIC_ATTACK_SPEED, 4.0);       // Player attack speed
+            .add(EntityAttributes.GENERIC_ATTACK_SPEED, 4.0)
+            .build();
     }
 
     public static void register() {
-        // Attributes are registered via Fabric
         CompanionBotMod.LOGGER.info("Bot entity type registered");
     }
 
     @Override
     protected void initGoals() {
-        // We handle goals manually through the BotBrain state machine
-        // But we add a basic wander goal as fallback
         this.goalSelector.add(0, new BotThinkGoal(this));
     }
 
@@ -101,29 +92,25 @@ public class BotEntity extends MobEntity {
     public void tick() {
         super.tick();
 
-        if (this.brain == null) {
-            this.brain = BotManager.getInstance().getBrain(this);
-            if (this.brain == null) return;
+        if (this.botBrain == null) {
+            this.botBrain = BotManager.getInstance().getBrain(this);
+            if (this.botBrain == null) return;
         }
 
-        // Tick the brain — this drives all bot behavior
-        brain.tick();
+        botBrain.tick();
 
-        // Cooldowns
         if (pathRecalcCooldown > 0) pathRecalcCooldown--;
         if (attackCooldown > 0) attackCooldown--;
         if (parkourCooldown > 0) parkourCooldown--;
 
-        // Regenerate health like a player
         if (this.getHealth() < this.getMaxHealth() && this.age % 80 == 0) {
             this.heal(1.0f);
         }
 
-        // Handle combat target tracking
-        if (brain.getCurrentTask() == TaskType.PVP && combatTarget != null) {
+        if (botBrain.getCurrentTask() == TaskType.PVP && combatTarget != null) {
             if (combatTarget.isDead() || !combatTarget.isAlive()) {
                 combatTarget = null;
-                brain.finishCurrentTask();
+                botBrain.finishCurrentTask();
             }
         }
     }
@@ -133,13 +120,12 @@ public class BotEntity extends MobEntity {
     @Override
     public ActionResult interactMob(PlayerEntity player, Hand hand) {
         if (player.getUuid().equals(ownerUuid)) {
-            // Owner right-click: toggle follow mode
-            if (brain != null) {
-                if (brain.getCurrentTask() == TaskType.FOLLOW) {
-                    brain.setIdle();
+            if (botBrain != null) {
+                if (botBrain.getCurrentTask() == TaskType.FOLLOW) {
+                    botBrain.setIdle();
                     player.sendMessage(Text.literal("§7[Bot] §fWaiting here."), false);
                 } else {
-                    brain.setTask(TaskType.FOLLOW, player.getName().getString());
+                    botBrain.setTask(TaskType.FOLLOW, player.getName().getString());
                     player.sendMessage(Text.literal("§7[Bot] §aFollowing you!"), false);
                 }
             }
@@ -151,13 +137,11 @@ public class BotEntity extends MobEntity {
     @Override
     public boolean damage(DamageSource source, float amount) {
         boolean damaged = super.damage(source, amount);
-
-        // If we're hit by something and in PvP mode, fight back
-        if (damaged && brain != null && source.getAttacker() instanceof LivingEntity attacker) {
-            if (brain.getCurrentTask() == TaskType.PVP || brain.getCurrentTask() == TaskType.FOLLOW) {
+        if (damaged && botBrain != null && source.getAttacker() instanceof LivingEntity attacker) {
+            if (botBrain.getCurrentTask() == TaskType.PVP || botBrain.getCurrentTask() == TaskType.FOLLOW) {
                 setCombatTarget(attacker);
-                if (brain.getCurrentTask() != TaskType.PVP) {
-                    brain.setTask(TaskType.PVP, attacker.getName().getString());
+                if (botBrain.getCurrentTask() != TaskType.PVP) {
+                    botBrain.setTask(TaskType.PVP, attacker.getName().getString());
                 }
             }
         }
@@ -166,58 +150,25 @@ public class BotEntity extends MobEntity {
 
     // ==================== COMMANDS ====================
 
-    public void setOwner(UUID uuid) {
-        this.ownerUuid = uuid;
-    }
-
-    public UUID getOwnerUuid() {
-        return ownerUuid;
-    }
+    public void setOwner(UUID uuid) { this.ownerUuid = uuid; }
+    public UUID getOwnerUuid() { return ownerUuid; }
 
     public Optional<PlayerEntity> getOwner() {
         if (ownerUuid == null || getWorld().isClient()) return Optional.empty();
         return Optional.ofNullable(((ServerWorld) getWorld()).getServer().getPlayerManager().getPlayer(ownerUuid));
     }
 
-    public BotBrain getBrain() {
-        return brain;
-    }
-
-    public BotInventory getBotInventory() {
-        return inventory;
-    }
-
-    public void setCombatTarget(LivingEntity target) {
-        this.combatTarget = target;
-    }
-
-    public LivingEntity getCombatTarget() {
-        return combatTarget;
-    }
-
-    public void setPathRecalcCooldown(int ticks) {
-        this.pathRecalcCooldown = ticks;
-    }
-
-    public boolean canRecalcPath() {
-        return pathRecalcCooldown <= 0;
-    }
-
-    public boolean canAttack() {
-        return attackCooldown <= 0;
-    }
-
-    public void setAttackCooldown(int ticks) {
-        this.attackCooldown = ticks;
-    }
-
-    public boolean canParkour() {
-        return parkourCooldown <= 0;
-    }
-
-    public void setParkourCooldown(int ticks) {
-        this.parkourCooldown = ticks;
-    }
+    /** Get the bot's AI brain. Renamed from getBrain() to avoid clash with LivingEntity.getBrain(). */
+    public BotBrain getBotBrain() { return botBrain; }
+    public BotInventory getBotInventory() { return inventory; }
+    public void setCombatTarget(LivingEntity target) { this.combatTarget = target; }
+    public LivingEntity getCombatTarget() { return combatTarget; }
+    public void setPathRecalcCooldown(int ticks) { this.pathRecalcCooldown = ticks; }
+    public boolean canRecalcPath() { return pathRecalcCooldown <= 0; }
+    public boolean canAttack() { return attackCooldown <= 0; }
+    public void setAttackCooldown(int ticks) { this.attackCooldown = ticks; }
+    public boolean canParkour() { return parkourCooldown <= 0; }
+    public void setParkourCooldown(int ticks) { this.parkourCooldown = ticks; }
 
     // ==================== NBT ====================
 
@@ -226,7 +177,7 @@ public class BotEntity extends MobEntity {
         super.writeCustomDataToNbt(nbt);
         if (ownerUuid != null) nbt.putUuid("Owner", ownerUuid);
         inventory.writeToNbt(nbt);
-        if (brain != null) brain.writeToNbt(nbt);
+        if (botBrain != null) botBrain.writeToNbt(nbt);
     }
 
     @Override
@@ -234,45 +185,28 @@ public class BotEntity extends MobEntity {
         super.readCustomDataFromNbt(nbt);
         if (nbt.containsUuid("Owner")) ownerUuid = nbt.getUuid("Owner");
         inventory.readFromNbt(nbt);
-        // Brain will be re-initialized on tick
     }
 
     @Override
-    public boolean cannotDespawn() {
-        return true;  // Bots never despawn
-    }
+    public boolean cannotDespawn() { return true; }
 
     @Override
-    public boolean isPushable() {
-        return true;
-    }
+    public boolean isPushable() { return true; }
 
     // ==================== BOT THINK GOAL ====================
 
-    /**
-     * The main tick-driven goal that delegates to the BotBrain.
-     */
     static class BotThinkGoal extends Goal {
         private final BotEntity bot;
 
-        BotThinkGoal(BotEntity bot) {
-            this.bot = bot;
-        }
+        BotThinkGoal(BotEntity bot) { this.bot = bot; }
 
         @Override
-        public boolean canStart() {
-            return bot.getBrain() != null;
-        }
+        public boolean canStart() { return bot.getBotBrain() != null; }
 
         @Override
-        public boolean shouldContinue() {
-            return true; // Always thinking
-        }
+        public boolean shouldContinue() { return true; }
 
         @Override
-        public void tick() {
-            // Brain handles everything via BotEntity.tick()
-            // This goal just ensures the goal selector keeps us active
-        }
+        public void tick() { }
     }
 }
