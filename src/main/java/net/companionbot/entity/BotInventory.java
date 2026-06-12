@@ -162,7 +162,8 @@ public class BotInventory {
             if (!slots[i].isEmpty()) {
                 NbtCompound tag = new NbtCompound();
                 tag.putInt("Slot", i);
-                tag.put("Item", slots[i].toNbt(bot.getRegistryManager()));
+                tag.putString("id", slots[i].getItem().toString());
+                tag.putInt("Count", slots[i].getCount());
                 list.add(tag);
             }
         }
@@ -175,9 +176,14 @@ public class BotInventory {
         for (int i = 0; i < list.size(); i++) {
             NbtCompound tag = list.getCompound(i);
             int slot = tag.getInt("Slot");
-            if (slot >= 0 && slot < slots.length && tag.contains("Item")) {
-                ItemStack.fromNbt(bot.getRegistryManager(), tag.getCompound("Item"))
-                    .ifPresent(stack -> slots[slot] = stack);
+            if (slot >= 0 && slot < slots.length) {
+                // Simple item reconstruction — no NBT components preserved
+                net.minecraft.util.Identifier itemId = net.minecraft.util.Identifier.of(tag.getString("id"));
+                int count = tag.getInt("Count");
+                var item = net.minecraft.registry.Registries.ITEM.get(itemId);
+                if (item != null) {
+                    slots[slot] = new ItemStack(item, count);
+                }
             }
         }
     }
