@@ -1,223 +1,157 @@
-# 🤖 Companion Bot
+# 🤖 CompanionBot v2.0 — Baritone-Style Player Controller for Fabric 1.21
 
-**A Baritone-like Minecraft bot companion mod with parkour & PvP — Fabric 1.21**
+> **Complete rewrite!** v2.0 now works like Baritone — it controls **YOUR character** directly instead of spawning a broken bot entity. Works in both singleplayer and multiplayer.
 
-Spawns a second character in your world that you command via chat. It pathfinds like Baritone, does parkour, fights mobs/players, and mines resources for you.
+## What It Does
 
----
+CompanionBot takes over your character's movement (WASD + camera) to automate tasks:
 
-## 🎮 Commands
+- **⛏️ Mining** — `/bot mine diamond 100` and it mines 100 diamonds for you
+- **⚔️ PvP** — Circle strafing, crit timing, auto-weapon selection, retreat
+- **🏃 Parkour** — Sprint-jump 2-4 block gaps, neo jumps, water bucket clutch
+- **🚶 Follow** — Follow the nearest player with smart pathfinding
+- **🗺️ Navigation** — Go to any coordinates with A* pathfinding
 
-| Command | What It Does |
-|---------|-------------|
-| `/bot spawn` | Spawn your companion bot |
-| `/bot mine diamond 100` | Mine 100 diamonds (auto strip-mines if no ore visible) |
-| `/bot mine iron 64` | Mine 64 iron ore |
-| `/bot pvp` | Attack nearest hostile mob/player |
-| `/bot pvp Steve` | Attack a specific player |
-| `/bot parkour` | Toggle parkour mode (sprint-jumps, 4-block gaps) |
-| `/bot follow` | Bot follows you around |
-| `/bot come` | Pathfind to your current position |
-| `/bot goto 100 -59 200` | Go to specific coordinates |
-| `/bot stop` | Stop all tasks |
-| `/bot status` | Show bot's current task, health, position |
-| `/bot inv` | Show bot inventory |
-| `/bot despawn` | Remove the bot |
+## How It Works (Like Baritone)
 
-You can also **right-click** the bot to toggle follow mode.
+Instead of spawning a new entity, CompanionBot:
 
----
+1. **Intercepts your keyboard input** via a mixin into `KeyboardInput`
+2. **Replaces WASD/jump/sneak** with AI-calculated inputs
+3. **Controls your camera** (yaw/pitch) for precise movement
+4. **Runs A\* pathfinding** on a separate thread for smooth navigation
 
-## ⚡ Features
+When you type `/bot stop`, full control returns to you instantly.
 
-### 🧭 Pathfinding (Baritone-style)
-- **A\*** pathfinding engine running on a separate thread (no lag)
-- Full movement cost model: walking, jumping, sprinting, block breaking, block placing, ladders, water, falling
-- Async path calculation with budget limits
-- Automatic re-pathing if the bot gets knocked off course
-- Handles unloaded chunks, lava avoidance, fall damage avoidance
+## Install
 
-### 🏃 Parkour
-- **2-block gap** sprint-jumps (easy)
-- **3-block gap** sprint-jumps (requires momentum)
-- **4-block gap** sprint-jumps (requires perfect sprint timing)
-- Elevated parkour jumps (across gap + up 1 block)
-- Momentum tracking system (need ~10 sprint ticks for max distance)
-- Water bucket clutch (prevent fall damage)
-
-### ⚔️ PvP
-- Auto target acquisition (nearest hostile player/mob)
-- **Circle strafing** (makes the bot hard to hit)
-- Critical hit timing (falling attacks deal extra damage)
-- Best weapon selection from inventory
-- Knockback sprint bonus
-- Low-health **retreat** behavior
-- Target switching when current target dies
-
-### ⛏️ Mining
-- Ore scanning within 64-block range
-- **Strip mining** at optimal Y-levels when no surface ore found
-- Vein following (mine connected ore deposits)
-- Inventory management (returns to owner when full)
-- Auto-deposit items near owner
-- Supports all vanilla ores: diamond, iron, gold, emerald, lapis, redstone, coal, copper, netherite, ancient debris, quartz
-
-### 📦 Inventory
-- 36-slot main inventory + 4 armor slots + offhand
-- Smart tool selection (picks best pickaxe for mining)
-- Smart weapon selection (picks best sword/axe for PvP)
-- Food detection
-- Armor auto-equip
-
----
-
-## 📥 Installation
-
-### Requirements
-- Minecraft **1.21**
-- **Fabric Loader** 0.15+
-- **Fabric API** 0.100+
-
-### Steps
-
-1. **Install Fabric Loader** from [fabricmc.net](https://fabricmc.net/use/)
-2. **Download Fabric API** from [Modrinth](https://modrinth.com/mod/fabric-api/version/0.100.0+1.21)
-3. **Download the latest Companion Bot release** from [Releases](https://github.com/billykimm/companion-bot/releases)
-4. Put both `.jar` files in your `.minecraft/mods/` folder
+1. Install [Fabric Loader 0.15+](https://fabricmc.net/use/) for Minecraft 1.21
+2. Download [Fabric API](https://modrinth.com/mod/fabric-api/version/0.100.0+1.21)
+3. Download the latest `companion-bot-*.jar` from [Releases](../../releases)
+4. Put both `.jar` files in `.minecraft/mods/`
 5. Launch Minecraft with the Fabric 1.21 profile
-6. Join a world and type `/bot spawn`
+6. Type `/bot help` in-game
 
----
+## Commands
 
-## 🔨 Build From Source
+| Command | Description |
+|---------|-------------|
+| `/bot mine <ore> [count]` | Mine an ore type (see list below) |
+| `/bot pvp` | Enter PvP mode (auto-target + strafe + crit) |
+| `/bot parkour` | Enter parkour mode (auto-detect gaps + clutch) |
+| `/bot follow` | Follow the nearest player |
+| `/bot goto <x> <y> <z>` | Navigate to coordinates |
+| `/bot come` | Come to your current position |
+| `/bot stop` | Stop all tasks and regain control |
+| `/bot emergency` | Emergency stop (instant halt) |
+| `/bot status` | Show current AI status |
+| `/bot help` | Show all commands |
 
-### Prerequisites
-- **JDK 21** (not just JRE — you need the compiler)
-- Git
+### Ore Types
+`diamond` · `iron` · `gold` · `coal` · `copper` · `lapis` · `redstone` · `emerald` · `netherite` · `quartz` · `nether_gold`
 
-### WSL / Linux
-
-```bash
-# Install JDK 21
-sudo apt update && sudo apt install openjdk-21-jdk-headless -y
-
-# Clone the repo
-git clone https://github.com/billykimm/companion-bot.git
-cd companion-bot
-
-# Build the mod
-chmod +x gradlew
-./gradlew build
-
-# The .jar is at:
-ls build/libs/companion-bot-1.0.0.jar
+### Quick Start
+```
+/bot mine diamond 64    → Mines 64 diamonds
+/bot pvp                → Fights nearby mobs/players
+/bot parkour            → Auto-parkour across gaps
+/bot goto 100 64 -200   → Walks to coordinates
+/bot come               → Walks to your position
+/bot stop               → Stop everything, regain control
 ```
 
-### Windows (PowerShell)
+## Features
 
-```powershell
-# Install JDK 21 from https://adoptium.net/
-# Then:
-git clone https://github.com/billykimm/companion-bot.git
-cd companion-bot
-.\gradlew.bat build
+### A* Pathfinding
+- Full A* implementation with configurable heuristics
+- Movement cost model: walking, jumping, sprinting, block breaking/placing, falling
+- Async pathfinding on a separate thread (no lag)
+- Partial path support — if no complete path exists, returns the best partial path
+- Stuck detection and automatic re-pathing
+
+### Parkour Engine
+- **2-block gaps**: Easy sprint-jump
+- **3-block gaps**: Requires sprint momentum
+- **4-block gaps**: Requires perfect sprint momentum (max vanilla distance)
+- **Elevated jumps**: Jump to higher platforms across gaps
+- **Neo jumps**: Jump at the last tick for maximum distance
+- **Water bucket clutch**: Auto-place water when falling too far
+
+### PvP Combat Engine
+- **Target acquisition**: Prioritizes hostile mobs, then other players
+- **Circle strafing**: Alternates left/right strafe with direction changes
+- **Crit timing**: Jumps before attacking for critical hits
+- **Weapon selection**: Auto-equips the best weapon from hotbar
+- **Auto-eat**: Eats food when hunger drops below 10
+- **Retreat**: Falls back when health drops below 5 HP
+
+### Mining Engine
+- **Ore scanning**: Searches loaded chunks for target ores
+- **Strip mining**: Automatically starts strip mining when no ore found nearby
+- **Vein following**: Stays in the area after finding ore
+- **Tool selection**: Auto-equips the best mining tool
+- **Inventory management**: Stops when inventory is full
+
+## Architecture
+
+```
+Your Character
+    ↓ controlled by
+InputController (overrides WASD + camera via mixin)
+    ↓ driven by
+BotBrain (state machine, task queue)
+    ↓ delegates to
+├── PathExecutor (follows A* path, sets movement inputs)
+├── MiningEngine (ore scanning, strip mining, vein following)
+├── CombatEngine (circle strafe, crits, retreat)
+├── ParkourEngine (sprint-jumps, clutch)
+└── FollowEngine (follow player, obstacle avoidance)
 ```
 
-### Dev Environment (test without copying jars)
-
-```bash
-./gradlew runClient
-# Opens Minecraft with the mod loaded — no manual install needed
-```
-
----
-
-## 🏗️ Project Structure
+## Project Structure
 
 ```
 src/main/java/net/companionbot/
-├── CompanionBotMod.java          # Mod entry point
-├── CompanionBotClient.java       # Client renderer setup
-├── entity/
-│   ├── BotEntity.java            # The bot mob entity
-│   ├── BotEntityRenderer.java    # Renders bot as player model
-│   └── BotInventory.java         # 41-slot inventory system
-├── command/
-│   └── BotCommandManager.java    # All /bot commands
-├── pathfinding/
-│   ├── PathFinder.java           # A* pathfinding engine
-│   ├── MovementHelper.java       # Movement cost model
-│   ├── PathExecutor.java         # Executes path step-by-step
-│   ├── MovementCost.java         # All tick-based costs
-│   ├── MovementType.java         # Walk, Parkour, Bridge, etc.
-│   ├── MovementOption.java       # Single move data
-│   └── Path.java                 # Path data structure
-├── parkour/
-│   └── ParkourEngine.java        # Sprint-jumps, momentum, clutch
-├── pvp/
-│   └── CombatEngine.java         # Strafing, crits, retreat
-├── mining/
-│   └── MiningEngine.java         # Ore finding, strip mining
+├── CompanionBotMod.java           # Mod initializer
+├── CompanionBotClient.java        # Client initializer + event hooks
+├── controller/
+│   ├── InputState.java            # AI input state (forward/back/jump/sneak/etc.)
+│   ├── PlayerController.java      # High-level player control API
+│   └── InputOverride.java         # Manages input override toggle
 ├── ai/
-│   ├── BotBrain.java             # Central state machine
-│   ├── BotManager.java           # One bot per player
-│   └── TaskType.java             # IDLE, FOLLOW, MINE, PVP, etc.
+│   ├── BotBrain.java              # Central AI state machine
+│   └── TaskType.java              # Task types enum
+├── command/
+│   └── BotCommandManager.java     # /bot client commands
+├── engine/
+│   ├── PathExecutor.java          # Executes A* paths via PlayerController
+│   ├── MiningEngine.java          # Ore mining + strip mining
+│   ├── CombatEngine.java          # PvP with strafing + crits
+│   ├── ParkourEngine.java         # Sprint-jumps + water bucket clutch
+│   └── FollowEngine.java          # Follow player logic
+├── pathfinding/
+│   ├── PathFinder.java            # A* pathfinding engine
+│   ├── MovementHelper.java        # Movement generator
+│   ├── MovementCost.java          # Cost constants
+│   ├── MovementOption.java        # Single move data
+│   ├── MovementType.java          # Movement type enum
+│   └── Path.java                  # Path data structure
 └── mixin/
-    └── ClientPlayNetworkHandlerMixin.java
+    ├── KeyboardInputMixin.java    # Override keyboard input
+    └── ClientPlayerEntityMixin.java # AI tick injection
 ```
 
----
+## Build from Source
 
-## 🗺️ How It Works
-
-```
-/bot mine diamond 100
-         │
-         ▼
-    ┌─────────┐
-    │ BotBrain │  ← State machine, decides what to do
-    └────┬────┘
-         │
-    ┌────▼──────────┐
-    │ MiningEngine  │  ← Finds diamond ore, tracks count
-    └────┬──────────┘
-         │
-    ┌────▼──────────┐
-    │  PathFinder   │  ← A* calculates route to ore (async thread)
-    └────┬──────────┘
-         │
-    ┌────▼──────────┐
-    │ PathExecutor  │  ← Walks the bot there, tick by tick
-    └────┬──────────┘
-         │
-    ┌────▼──────────┐
-    │ ParkourEngine │  ← Handles sprint-jumps if gaps in the way
-    └────┬──────────┘
-         │
-    ┌────▼──────────┐
-    │ Mine the ore  │  ← Break block, collect drops
-    └────┬──────────┘
-         │
-         ▼
-    Repeat until 100 diamonds ✓
+```bash
+git clone https://github.com/billykimm/companion-bot.git
+cd companion-bot
+./gradlew build
+# Output: build/libs/companion-bot-2.0.0.jar
 ```
 
----
+Requires JDK 21+.
 
-## ⚠️ Warnings
+## License
 
-- This is a **work in progress** — some features are scaffolded and need refinement
-- PvP combat is simplified — needs real attack timing and hit registration
-- Mining block-breaking animation isn't synced to clients yet
-- Bot skin texture is a placeholder — add your own at `assets/companion-bot/textures/entity/bot.png`
-- Only works in **singleplayer** or servers where you have op (commands need permission level 0+)
-
----
-
-## 📜 License
-
-MIT — do whatever you want with it.
-
----
-
-Made with 🤖 by [billykimm](https://github.com/billykimm)
+MIT

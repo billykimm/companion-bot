@@ -84,7 +84,7 @@ public class Path {
      */
     public BlockPos getDestination() {
         if (movements.isEmpty()) return null;
-        return movements.get(movements.size() - 1).destination;
+        return movements.get(movements.size() - 1).destination();
     }
 
     /**
@@ -99,6 +99,30 @@ public class Path {
      */
     public int length() {
         return movements.size();
+    }
+
+    /**
+     * Check if the path has any steps.
+     */
+    public boolean isEmpty() {
+        return movements.isEmpty();
+    }
+
+    /**
+     * Get a specific step by index.
+     */
+    public MovementOption getStep(int index) {
+        if (index >= 0 && index < movements.size()) {
+            return movements.get(index);
+        }
+        return null;
+    }
+
+    /**
+     * Get the end position of the path.
+     */
+    public BlockPos getEnd() {
+        return getDestination();
     }
 
     @Override

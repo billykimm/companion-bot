@@ -1,419 +1,279 @@
 package net.companionbot.ai;
 
-import net.companionbot.CompanionBotMod;
-import net.companionbot.entity.BotEntity;
-import net.companionbot.entity.BotInventory;
-import net.companionbot.mining.MiningEngine;
-import net.companionbot.parkour.ParkourEngine;
-import net.companionbot.pathfinding.PathExecutor;
-import net.companionbot.pathfinding.PathFinder;
-import net.companionbot.pathfinding.PathFinder.PathfindingConfig;
-import net.companionbot.pathfinding.Path;
-import net.companionbot.pvp.CombatEngine;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.server.world.ServerWorld;
+import net.companionbot.controller.InputOverride;
+import net.companionbot.controller.PlayerController;
+import net.companionbot.engine.*;
+import net.companionbot.pathfinding.*;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 
-import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * BotBrain — the central AI state machine that drives all bot behavior.
- *
- * Architecture:
- * - Each tick, the brain checks its current task
- * - Based on the task, it delegates to the appropriate engine
- * - Tasks can be queued (e.g., "mine 100 diamonds" → multiple mining trips)
- * - State machine transitions are handled cleanly
- *
- * Task flow example: /bot mine diamond 100
- *   1. Brain receives MINE task with args "diamond:100"
- *   2. MiningEngine finds nearest diamond ore
- *   3. PathFinder calculates path to ore
- *   4. PathExecutor walks the bot there
- *   5. MiningEngine mines the ore
- *   6. Repeat until 100 diamonds collected
- *   7. Path back to owner, deposit items
+ * Central AI brain — the state machine that drives the player controller.
+ * Like Baritone's BaritoneProcessManager, it manages tasks and delegates
+ * to specialized engines based on the current TaskType.
  */
 public class BotBrain {
 
-    private final BotEntity bot;
+    private static BotBrain instance;
 
-    // Current task state
+    // AI state
     private TaskType currentTask = TaskType.IDLE;
     private String taskArgs = "";
-    private int taskProgress = 0;
-    private int taskTarget = 0;
-
-    // Task queue for sequential operations
-    private final LinkedList<QueuedTask> taskQueue = new LinkedList<>();
+    private boolean running = false;
 
     // Engines
-    private final PathFinder pathFinder;
     private final PathExecutor pathExecutor;
-    private final ParkourEngine parkourEngine;
-    private final CombatEngine combatEngine;
     private final MiningEngine miningEngine;
+    private final CombatEngine combatEngine;
+    private final ParkourEngine parkourEngine;
+    private final FollowEngine followEngine;
 
-    // Async pathfinding
+    // Pathfinding
+    private final PathFinder pathFinder;
     private CompletableFuture<Path> pathFuture;
-    private static final ExecutorService PATH_THREAD = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "CompanionBot-Pathfinder");
-        t.setDaemon(true);
-        return t;
-    });
+    private final ExecutorService pathfindingThread;
 
-    // Parkour mode flag
-    private boolean parkourEnabled = false;
+    // Message cooldown (don't spam chat)
+    private long lastMessageTick = 0;
+    private static final long MESSAGE_COOLDOWN = 40; // 2 seconds
 
-    // Path recalculation timer
-    private int recalcTimer = 0;
+    // Task parameters
+    private BlockPos targetPos = null;
+    private net.minecraft.entity.Entity targetEntity = null;
+    private String miningTarget = "";
 
-    // Message cooldown (don't spam the owner)
-    private int messageCooldown = 0;
-
-    public BotBrain(BotEntity bot) {
-        this.bot = bot;
-
-        PathfindingConfig config = new PathfindingConfig();
-        config.setAllowParkour(parkourEnabled);
-
-        this.pathFinder = new PathFinder(bot.getWorld(), config);
-        this.pathExecutor = new PathExecutor(bot);
-        this.parkourEngine = new ParkourEngine(bot);
-        this.combatEngine = new CombatEngine(bot);
-        this.miningEngine = new MiningEngine(bot);
+    private BotBrain() {
+        this.pathFinder = new PathFinder();
+        this.pathExecutor = new PathExecutor(this);
+        this.miningEngine = new MiningEngine(this);
+        this.combatEngine = new CombatEngine(this);
+        this.parkourEngine = new ParkourEngine(this);
+        this.followEngine = new FollowEngine(this);
+        this.pathfindingThread = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "CompanionBot-Pathfinder");
+            t.setDaemon(true);
+            return t;
+        });
     }
 
-    // ==================== MAIN TICK ====================
+    public static BotBrain getInstance() {
+        if (instance == null) {
+            instance = new BotBrain();
+        }
+        return instance;
+    }
+
+    // ── Task Management ──
 
     /**
-     * Called every game tick. Delegates to the appropriate engine based on current task.
+     * Start a new task. Cancels any current task.
      */
-    public void tick() {
-        // Cooldowns
-        if (messageCooldown > 0) messageCooldown--;
-        if (recalcTimer > 0) recalcTimer--;
-
-        // Tick parkour engine always (for momentum tracking)
-        if (parkourEnabled) {
-            parkourEngine.tick();
-        }
-
-        // Delegate based on current task
-        switch (currentTask) {
-            case IDLE -> tickIdle();
-            case FOLLOW -> tickFollow();
-            case GOTO -> tickGoto();
-            case MINE -> tickMine();
-            case PVP -> tickPvP();
-            case PARKOUR -> tickParkour();
-            default -> tickIdle();
-        }
-    }
-
-    // ==================== TASK HANDLERS ====================
-
-    private void tickIdle() {
-        // Just stand there, look at owner occasionally
-        if (messageCooldown <= 0) {
-            // Nothing to do
-        }
-    }
-
-    private void tickFollow() {
-        Optional<PlayerEntity> owner = bot.getOwner();
-        if (owner.isEmpty()) return;
-
-        PlayerEntity player = owner.get();
-        double distance = bot.squaredDistanceTo(player);
-
-        // If close enough, just stand near the owner
-        if (distance < 9.0) { // Within 3 blocks
-            bot.getMoveControl().moveTo(bot.getX(), bot.getY(), bot.getZ(), 0);
-            return;
-        }
-
-        // If path executor is running, continue
-        if (pathExecutor.isExecuting()) {
-            pathExecutor.tick();
-            return;
-        }
-
-        // Calculate a new path to the owner
-        if (recalcTimer <= 0 && bot.canRecalcPath()) {
-            calculatePathAsync(player.getBlockPos());
-            recalcTimer = 40; // Recalculate every 2 seconds
-            bot.setPathRecalcCooldown(20);
-        }
-    }
-
-    private void tickGoto() {
-        // Parse target coordinates from taskArgs
-        String[] parts = taskArgs.split(":");
-        if (parts.length != 3) {
-            sendMessageToOwner("§cInvalid goto target!");
-            setIdle();
-            return;
-        }
-
-        BlockPos target = new BlockPos(
-            Integer.parseInt(parts[0]),
-            Integer.parseInt(parts[1]),
-            Integer.parseInt(parts[2])
-        );
-
-        // If path executor is running, continue
-        if (pathExecutor.isExecuting()) {
-            pathExecutor.tick();
-
-            // Check if we arrived
-            if (bot.getBlockPos().getSquaredDistance(target) < 4.0) {
-                sendMessageToOwner("§aArrived at destination!");
-                finishCurrentTask();
-            }
-            return;
-        }
-
-        // Calculate path
-        if (recalcTimer <= 0 && bot.canRecalcPath()) {
-            calculatePathAsync(target);
-            recalcTimer = 60;
-            bot.setPathRecalcCooldown(30);
-        }
-    }
-
-    private void tickMine() {
-        miningEngine.tick();
-
-        // Check if mining task is complete
-        if (miningEngine.isTaskComplete()) {
-            // Return to owner with the goods
-            Optional<PlayerEntity> owner = bot.getOwner();
-            if (owner.isPresent()) {
-                sendMessageToOwner("§aDone mining! Coming back with the goods.");
-                setTask(TaskType.FOLLOW, owner.get().getName().getString());
-            } else {
-                setIdle();
-            }
-        }
-    }
-
-    private void tickPvP() {
-        CombatEngine.CombatResult result = combatEngine.tick();
-
-        switch (result) {
-            case NO_TARGET -> {
-                sendMessageToOwner("§7No targets nearby. PvP mode waiting.");
-            }
-            case TARGET_DEAD -> {
-                sendMessageToOwner("§aTarget eliminated!");
-                finishCurrentTask();
-            }
-            case RETREATING -> {
-                // Low health — running away
-            }
-            default -> {
-                // Combat ongoing
-            }
-        }
-
-        // Set combat target on the entity for rendering
-        if (combatEngine.getTarget() != null) {
-            bot.setCombatTarget(combatEngine.getTarget());
-        }
-    }
-
-    private void tickParkour() {
-        // Parkour mode is more of a modifier on pathfinding
-        // The actual parkour moves are handled by MovementHelper + ParkourEngine
-        // This just ensures parkour is enabled during pathfinding
-        parkourEnabled = true;
-    }
-
-    // ==================== TASK MANAGEMENT ====================
-
-    /**
-     * Set the current task. Cancels any ongoing path execution.
-     */
-    public void setTask(TaskType task, String args) {
-        // Cancel current task
-        if (pathExecutor.isExecuting()) {
-            pathExecutor.stop();
-        }
-
+    public void startTask(TaskType task, String args) {
+        cancelCurrentTask();
         this.currentTask = task;
         this.taskArgs = args;
-        this.taskProgress = 0;
+        this.running = true;
+
+        PlayerController ctrl = PlayerController.getInstance();
+        ctrl.startControl();
+        InputOverride.getInstance().enable();
+
+        sendMsg("Started task: " + task.name().toLowerCase() + (args.isEmpty() ? "" : " " + args));
 
         // Initialize task-specific state
         switch (task) {
-            case MINE -> {
-                // Parse: "diamond:100"
-                String[] parts = args.split(":");
-                if (parts.length == 2) {
-                    taskTarget = Integer.parseInt(parts[1]);
-                    miningEngine.startMining(parts[0], taskTarget);
-                }
-                sendMessageToOwner("§eMining task started: " + args);
-            }
-            case PVP -> {
-                if (!args.equals("nearest")) {
-                    LivingEntity target = combatEngine.findTargetByName(args);
-                    if (target != null) {
-                        combatEngine.setTarget(target);
-                    } else {
-                        sendMessageToOwner("§cCouldn't find target: " + args);
-                    }
-                }
-                sendMessageToOwner("§cPvP mode engaged!");
-            }
-            case FOLLOW -> {
-                sendMessageToOwner("§aFollowing you!");
-            }
+            case MINE -> miningEngine.start(args);
+            case PVP -> combatEngine.start();
+            case PARKOUR -> parkourEngine.start(args);
+            case FOLLOW -> followEngine.start();
             case GOTO -> {
-                sendMessageToOwner("§aGoing to " + args.replace(":", ", "));
+                // args should be "x y z" — will be set separately via setTargetPos
+                if (targetPos != null) {
+                    calculatePathAsync(targetPos);
+                }
+            }
+            default -> {}
+        }
+    }
+
+    /**
+     * Cancel the current task and return player control.
+     */
+    public void cancelCurrentTask() {
+        if (pathFuture != null && !pathFuture.isDone()) {
+            pathFuture.cancel(true);
+            pathFuture = null;
+        }
+
+        pathExecutor.stop();
+        miningEngine.stop();
+        combatEngine.stop();
+        parkourEngine.stop();
+        followEngine.stop();
+
+        currentTask = TaskType.IDLE;
+        taskArgs = "";
+        targetPos = null;
+        targetEntity = null;
+        miningTarget = "";
+        running = false;
+
+        PlayerController.getInstance().stopControl();
+        InputOverride.getInstance().disable();
+    }
+
+    /**
+     * Emergency stop — immediately halt everything.
+     */
+    public void emergencyStop() {
+        cancelCurrentTask();
+        sendMsg("EMERGENCY STOP - All tasks cancelled");
+    }
+
+    // ── Main Tick ──
+
+    /**
+     * Main AI tick — called every client tick from the mixin.
+     * Delegates to the appropriate engine based on current task.
+     */
+    public void tick() {
+        if (!running) return;
+
+        ClientPlayerEntity player = PlayerController.getInstance().getPlayer();
+        if (player == null || player.isDead()) {
+            cancelCurrentTask();
+            sendMsg("Player is dead or null — stopping");
+            return;
+        }
+
+        // Auto-eat if hungry
+        if (PlayerController.getInstance().getHunger() < 8) {
+            int foodSlot = PlayerController.getInstance().findFood();
+            if (foodSlot >= 0) {
+                PlayerController.getInstance().setHeldSlot(foodSlot);
+                PlayerController.getInstance().useItem();
             }
         }
 
-        // Update parkour setting on pathfinder
-        pathFinder.getConfig().setAllowParkour(parkourEnabled);
-    }
-
-    /**
-     * Set the bot to idle mode.
-     */
-    public void setIdle() {
-        if (pathExecutor.isExecuting()) {
-            pathExecutor.stop();
+        // Tick the current task engine
+        switch (currentTask) {
+            case IDLE -> tickIdle();
+            case FOLLOW -> followEngine.tick();
+            case GOTO -> tickGoto();
+            case MINE -> miningEngine.tick();
+            case PVP -> combatEngine.tick();
+            case PARKOUR -> parkourEngine.tick();
+            case RETREAT -> tickRetreat();
+            default -> {
+                sendMsg("Unknown task type, stopping");
+                cancelCurrentTask();
+            }
         }
-        this.currentTask = TaskType.IDLE;
-        this.taskArgs = "";
-        this.taskProgress = 0;
-        this.taskTarget = 0;
-        bot.setSprinting(false);
+
+        // Apply controller state
+        PlayerController.getInstance().tick();
     }
 
-    /**
-     * Finish the current task and start the next queued task (if any).
-     */
-    public void finishCurrentTask() {
-        setIdle();
+    private void tickIdle() {
+        // Do nothing — just stay put
+        PlayerController.getInstance().stopMoving();
+    }
 
-        // Check for queued tasks
-        if (!taskQueue.isEmpty()) {
-            QueuedTask next = taskQueue.poll();
-            setTask(next.type, next.args);
+    private void tickGoto() {
+        if (targetPos == null) {
+            sendMsg("No target position set");
+            cancelCurrentTask();
+            return;
+        }
+
+        // Check if we've arrived
+        Vec3d playerPos = PlayerController.getInstance().getPlayerPos();
+        double dist = playerPos.distanceTo(Vec3d.ofCenter(targetPos));
+        if (dist < 2.0) {
+            sendMsg("Arrived at destination!");
+            cancelCurrentTask();
+            return;
+        }
+
+        // If we have a path, execute it
+        if (pathExecutor.hasPath()) {
+            pathExecutor.tick();
+            return;
+        }
+
+        // If we're waiting for a path, wait
+        if (pathFuture != null && !pathFuture.isDone()) {
+            // Still calculating — just wait
+            return;
+        }
+
+        // Need a new path
+        calculatePathAsync(targetPos);
+    }
+
+    private void tickRetreat() {
+        // Run away from current position — move to higher ground or safe area
+        // Simple: just sprint in the opposite direction of the nearest threat
+        PlayerController.getInstance().sprintForward();
+        PlayerController.getInstance().jump();
+
+        // After 3 seconds of running, stop retreating
+        if (PlayerController.getInstance().getHealth() > 10) {
+            sendMsg("Safe enough, stopping retreat");
+            cancelCurrentTask();
         }
     }
 
-    /**
-     * Queue a task for later execution.
-     */
-    public void queueTask(TaskType type, String args) {
-        taskQueue.add(new QueuedTask(type, args));
-    }
+    // ── Pathfinding ──
 
     /**
-     * Toggle parkour mode. Returns the new state.
+     * Calculate a path asynchronously on the pathfinding thread.
      */
-    public boolean toggleParkour() {
-        parkourEnabled = !parkourEnabled;
-        pathFinder.getConfig().setAllowParkour(parkourEnabled);
-        return parkourEnabled;
-    }
+    public void calculatePathAsync(BlockPos destination) {
+        ClientPlayerEntity player = PlayerController.getInstance().getPlayer();
+        if (player == null) return;
 
-    // ==================== PATHFINDING ====================
-
-    /**
-     * Calculate a path asynchronously (on a separate thread).
-     * The result will be picked up on the next tick.
-     */
-    private void calculatePathAsync(BlockPos target) {
-        BlockPos start = bot.getBlockPos();
+        BlockPos start = player.getBlockPos();
 
         pathFuture = CompletableFuture.supplyAsync(() -> {
             try {
-                return pathFinder.calculatePath(start, target);
+                return pathFinder.findPath(start, destination);
             } catch (Exception e) {
-                CompanionBotMod.LOGGER.error("Pathfinding error", e);
                 return null;
             }
-        }, PATH_THREAD);
+        }, pathfindingThread);
 
         pathFuture.thenAccept(path -> {
-            if (path != null) {
-                // Execute on main thread
-                if (bot.getWorld() instanceof ServerWorld sw) {
-                    sw.getServer().execute(() -> {
-                        pathExecutor.execute(path);
-                    });
-                }
+            if (path != null && !path.isEmpty()) {
+                MinecraftClient.getInstance().execute(() -> {
+                    pathExecutor.setPath(path);
+                });
             } else {
-                sendMessageToOwner("§cCan't find a path there!");
+                MinecraftClient.getInstance().execute(() -> {
+                    sendMsg("No path found to " + destination.toShortString());
+                    if (currentTask == TaskType.GOTO) {
+                        cancelCurrentTask();
+                    }
+                });
             }
         });
     }
 
-    // ==================== MESSAGING ====================
-
-    private void sendMessageToOwner(String message) {
-        if (messageCooldown > 0) return;
-        bot.getOwner().ifPresent(owner -> {
-            owner.sendMessage(Text.literal("§7[Bot] " + message), false);
-            messageCooldown = 40; // 2 second cooldown between messages
-        });
-    }
-
-    // ==================== NBT ====================
-
-    public void writeToNbt(NbtCompound nbt) {
-        nbt.putString("CurrentTask", currentTask.name());
-        nbt.putString("TaskArgs", taskArgs);
-        nbt.putInt("TaskProgress", taskProgress);
-        nbt.putInt("TaskTarget", taskTarget);
-        nbt.putBoolean("ParkourEnabled", parkourEnabled);
-    }
-
-    public void readFromNbt(NbtCompound nbt) {
-        try {
-            currentTask = TaskType.valueOf(nbt.getString("CurrentTask"));
-        } catch (IllegalArgumentException e) {
-            currentTask = TaskType.IDLE;
-        }
-        taskArgs = nbt.getString("TaskArgs");
-        taskProgress = nbt.getInt("TaskProgress");
-        taskTarget = nbt.getInt("TaskTarget");
-        parkourEnabled = nbt.getBoolean("ParkourEnabled");
-    }
-
-    // ==================== GETTERS ====================
+    // ── Getters ──
 
     public TaskType getCurrentTask() {
         return currentTask;
     }
 
-    public String getTaskArgs() {
-        return taskArgs;
-    }
-
-    public int getTaskProgress() {
-        return taskProgress;
-    }
-
-    public int getTaskTarget() {
-        return taskTarget;
-    }
-
-    public boolean isParkourEnabled() {
-        return parkourEnabled;
+    public boolean isRunning() {
+        return running;
     }
 
     public PathFinder getPathFinder() {
@@ -424,19 +284,109 @@ public class BotBrain {
         return pathExecutor;
     }
 
-    public ParkourEngine getParkourEngine() {
-        return parkourEngine;
+    public MiningEngine getMiningEngine() {
+        return miningEngine;
     }
 
     public CombatEngine getCombatEngine() {
         return combatEngine;
     }
 
-    public MiningEngine getMiningEngine() {
-        return miningEngine;
+    public ParkourEngine getParkourEngine() {
+        return parkourEngine;
     }
 
-    // ==================== INNER CLASS ====================
+    public FollowEngine getFollowEngine() {
+        return followEngine;
+    }
 
-    private record QueuedTask(TaskType type, String args) {}
+    public BlockPos getTargetPos() {
+        return targetPos;
+    }
+
+    public void setTargetPos(BlockPos pos) {
+        this.targetPos = pos;
+    }
+
+    public net.minecraft.entity.Entity getTargetEntity() {
+        return targetEntity;
+    }
+
+    public void setTargetEntity(net.minecraft.entity.Entity entity) {
+        this.targetEntity = entity;
+    }
+
+    public String getMiningTarget() {
+        return miningTarget;
+    }
+
+    public void setMiningTarget(String target) {
+        this.miningTarget = target;
+    }
+
+    public String getTaskArgs() {
+        return taskArgs;
+    }
+
+    // ── Status ──
+
+    /**
+     * Get a status string for the /bot status command.
+     */
+    public String getStatus() {
+        if (!running) {
+            return "Idle — no active task";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("Task: ").append(currentTask.name().toLowerCase());
+        if (!taskArgs.isEmpty()) {
+            sb.append(" (").append(taskArgs).append(")");
+        }
+
+        Vec3d pos = PlayerController.getInstance().getPlayerPos();
+        sb.append(" | Pos: ").append(String.format("%.0f, %.0f, %.0f", pos.x, pos.y, pos.z));
+        sb.append(" | HP: ").append(String.format("%.0f/%.0f",
+            PlayerController.getInstance().getHealth(), 20.0));
+
+        if (pathExecutor.hasPath()) {
+            sb.append(" | Path: ").append(pathExecutor.getPathProgress());
+        }
+
+        return sb.toString();
+    }
+
+    // ── Chat Messages ──
+
+    /**
+     * Send a message to the player's chat. Respects cooldown to avoid spam.
+     */
+    public void sendMsg(String message) {
+        long currentTick = MinecraftClient.getInstance().world != null
+            ? MinecraftClient.getInstance().world.getTime() : 0;
+
+        if (currentTick - lastMessageTick < MESSAGE_COOLDOWN && !message.contains("EMERGENCY")) {
+            return;
+        }
+        lastMessageTick = currentTick;
+
+        MinecraftClient.getInstance().execute(() -> {
+            if (MinecraftClient.getInstance().player != null) {
+                MinecraftClient.getInstance().player.sendMessage(
+                    Text.literal("§b[CompanionBot] §r" + message), false);
+            }
+        });
+    }
+
+    /**
+     * Force send a message ignoring cooldown.
+     */
+    public void forceMsg(String message) {
+        MinecraftClient.getInstance().execute(() -> {
+            if (MinecraftClient.getInstance().player != null) {
+                MinecraftClient.getInstance().player.sendMessage(
+                    Text.literal("§b[CompanionBot] §r" + message), false);
+            }
+        });
+    }
 }

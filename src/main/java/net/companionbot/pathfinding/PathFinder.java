@@ -1,30 +1,33 @@
 package net.companionbot.pathfinding;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 import java.util.*;
 
 /**
- * A* Pathfinding Engine — the core of the bot's movement intelligence.
+ * A* Pathfinding Engine — the core movement intelligence.
+ * Works client-side by accessing the world from MinecraftClient.
  *
  * Features:
  * - Standard A* with configurable heuristics
  * - Movement cost model (walking, jumping, block breaking/placing, falling)
- * - Async-friendly design (can run on a separate thread)
+ * - Async-friendly design (runs on a separate thread)
  * - Supports parkour-enhanced movements when enabled
  * - Handles water, lava, ladders, scaffolding
  */
 public class PathFinder {
 
-    private final World world;
     private final PathfindingConfig config;
-    private final MovementHelper movementHelper;
+    private MovementHelper movementHelper;
 
-    public PathFinder(World world, PathfindingConfig config) {
-        this.world = world;
+    public PathFinder() {
+        this.config = new PathfindingConfig();
+    }
+
+    public PathFinder(PathfindingConfig config) {
         this.config = config;
-        this.movementHelper = new MovementHelper(world, config);
     }
 
     public PathfindingConfig getConfig() {
@@ -32,14 +35,28 @@ public class PathFinder {
     }
 
     /**
+     * Get the client-side world (may be null if not in-game).
+     */
+    private World getWorld() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        return client != null ? client.world : null;
+    }
+
+    /**
      * Calculate a path from start to goal.
      * Returns a Path object, or null if no path found within budget.
      */
-    public Path calculatePath(BlockPos start, BlockPos goal) {
-        return calculatePath(start, goal, config.getMaxNodeCount());
+    public Path findPath(BlockPos start, BlockPos goal) {
+        return findPath(start, goal, config.getMaxNodeCount());
     }
 
-    public Path calculatePath(BlockPos start, BlockPos goal, int maxNodes) {
+    public Path findPath(BlockPos start, BlockPos goal, int maxNodes) {
+        World world = getWorld();
+        if (world == null) return null;
+
+        // Create movement helper with current world
+        this.movementHelper = new MovementHelper(world, config);
+
         long startTime = System.currentTimeMillis();
 
         // Priority queue ordered by f-score (g + h)
@@ -76,11 +93,11 @@ public class PathFinder {
             List<MovementOption> moves = movementHelper.getPossibleMovements(current.pos, goal);
 
             for (MovementOption move : moves) {
-                BlockPos nextPos = move.destination;
+                BlockPos nextPos = move.destination();
 
                 if (closedSet.contains(nextPos)) continue;
 
-                double tentativeG = current.gScore + move.cost;
+                double tentativeG = current.gScore + move.cost();
 
                 AStarNode existing = allNodes.get(nextPos);
                 if (existing != null && tentativeG >= existing.gScore) {
@@ -112,7 +129,7 @@ public class PathFinder {
     }
 
     /**
-     * Heuristic function — Euclidean distance.
+     * Heuristic function — Euclidean distance with vertical weighting.
      * Admissible (never overestimates), guaranteeing optimal paths.
      */
     private double heuristic(BlockPos from, BlockPos to) {
@@ -170,26 +187,35 @@ public class PathFinder {
         private boolean avoidLava = true;
         private boolean avoidFallDamage = true;
         private double maxFallDistance = 3.0;
-        private double parkourJumpDistance = 4.0; // Max sprint-jump gap (in blocks)
+        private double parkourJumpDistance = 4.0;
         private double waterCostMultiplier = 5.0;
-        private double lavaCostMultiplier = Double.MAX_VALUE; // Avoid lava by default
-        private double breakBlockCost = 20.0; // Ticks to break a typical block
-        private double placeBlockCost = 5.0;  // Ticks to place a block
+        private double lavaCostMultiplier = Double.MAX_VALUE;
+        private double breakBlockCost = 20.0;
+        private double placeBlockCost = 5.0;
 
-        // Getters and setters
         public int getMaxNodeCount() { return maxNodeCount; }
+        public void setMaxNodeCount(int v) { this.maxNodeCount = v; }
         public boolean isAllowParkour() { return allowParkour; }
         public void setAllowParkour(boolean v) { this.allowParkour = v; }
         public boolean isAllowBlockBreak() { return allowBlockBreak; }
+        public void setAllowBlockBreak(boolean v) { this.allowBlockBreak = v; }
         public boolean isAllowBlockPlace() { return allowBlockPlace; }
+        public void setAllowBlockPlace(boolean v) { this.allowBlockPlace = v; }
         public boolean isAvoidLava() { return avoidLava; }
+        public void setAvoidLava(boolean v) { this.avoidLava = v; }
         public boolean isAvoidFallDamage() { return avoidFallDamage; }
+        public void setAvoidFallDamage(boolean v) { this.avoidFallDamage = v; }
         public double getMaxFallDistance() { return maxFallDistance; }
+        public void setMaxFallDistance(double v) { this.maxFallDistance = v; }
         public double getParkourJumpDistance() { return parkourJumpDistance; }
         public void setParkourJumpDistance(double d) { this.parkourJumpDistance = d; }
         public double getWaterCostMultiplier() { return waterCostMultiplier; }
+        public void setWaterCostMultiplier(double v) { this.waterCostMultiplier = v; }
         public double getLavaCostMultiplier() { return lavaCostMultiplier; }
+        public void setLavaCostMultiplier(double v) { this.lavaCostMultiplier = v; }
         public double getBreakBlockCost() { return breakBlockCost; }
+        public void setBreakBlockCost(double v) { this.breakBlockCost = v; }
         public double getPlaceBlockCost() { return placeBlockCost; }
+        public void setPlaceBlockCost(double v) { this.placeBlockCost = v; }
     }
 }

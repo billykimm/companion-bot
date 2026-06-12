@@ -3,11 +3,14 @@ name: Build & Release
 on:
   push:
     branches: [main]
-  workflow_dispatch: # Manual trigger button on GitHub
+    tags: ['v*']
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -31,25 +34,54 @@ jobs:
           name: companion-bot-mod
           path: build/libs/*.jar
 
-      - name: Create release on tag or manual
-        if: github.event_name == 'workflow_dispatch'
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: Companion Bot v1.0.0
+          tag_name: v2.0.0
+          name: "CompanionBot v2.0.0 — Baritone-Style Player Controller"
           body: |
-            ## 🤖 Companion Bot - Fabric 1.21
+            ## 🤖 CompanionBot v2.0.0 — Fabric 1.21
 
-            A Baritone-like bot companion with parkour & PvP.
+            **Complete rewrite!** Now works like Baritone — controls YOUR character directly instead of spawning a bot entity.
+
+            ### What's New in v2.0
+            - **Baritone-style player control** — takes over your WASD + camera
+            - **Client-side commands** — works in singleplayer AND multiplayer
+            - **A* Pathfinding** — smart movement with cost model
+            - **Parkour** — sprint-jump 2-4 block gaps, neo jumps, water bucket clutch
+            - **PvP** — circle strafing, crit timing, weapon selection, auto-eat
+            - **Mining** — `/bot mine diamond 100` with strip mining and vein following
+            - **Follow** — follow nearest player with obstacle avoidance
 
             ### Install
-            1. Download `companion-bot-1.0.0.jar` below
+            1. Download `companion-bot-2.0.0.jar` below
             2. Download [Fabric API](https://modrinth.com/mod/fabric-api/version/0.100.0+1.21)
             3. Put both in `.minecraft/mods/`
-            4. Launch Fabric 1.21 → type `/bot spawn`
+            4. Launch Fabric 1.21 → type `/bot help`
 
             ### Commands
-            `/bot mine diamond 100` · `/bot pvp` · `/bot parkour` · `/bot follow` · `/bot stop`
+            | Command | Description |
+            |---------|-------------|
+            | `/bot mine <ore> [count]` | Mine an ore (diamond, iron, gold, etc.) |
+            | `/bot pvp` | Enter PvP mode (auto-target + strafe) |
+            | `/bot parkour` | Enter parkour mode (auto-detect gaps) |
+            | `/bot follow` | Follow the nearest player |
+            | `/bot goto <x> <y> <z>` | Navigate to coordinates |
+            | `/bot come` | Come to your position |
+            | `/bot stop` | Stop all tasks, regain control |
+            | `/bot emergency` | Emergency stop |
+            | `/bot status` | Show current AI status |
+            | `/bot help` | Show all commands |
+
+            ### Quick Start
+            ```
+            /bot mine diamond 64    → Mines 64 diamonds
+            /bot pvp                → Fights nearby mobs/players
+            /bot parkour            → Auto-parkour across gaps
+            /bot goto 100 64 -200   → Walks to coordinates
+            /bot stop               → Emergency: regain control
+            ```
           files: build/libs/*.jar
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
