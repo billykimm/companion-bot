@@ -69,17 +69,27 @@ public class PathExecutor {
         double distance = botPos.distanceTo(targetVec);
 
         // Execute movement based on type
-        switch (current.type) {
-            case WALK, WALK_DIAGONAL -> executeWalk(targetVec, distance);
-            case JUMP_UP -> executeJumpUp(targetVec, distance);
-            case DROP_DOWN -> executeDropDown(targetVec, distance);
-            case PARKOUR_JUMP -> executeParkourJump(targetVec, distance);
-            case PILLAR_JUMP -> executePillarJump(target);
-            case BRIDGE -> executeBridge(target);
-            case BLOCK_BREAK -> executeBlockBreak(target);
-            case LADDER_CLIMB -> executeLadderClimb(targetVec, distance);
-            case SPRINT -> executeSprint(targetVec, distance);
-            default -> executeWalk(targetVec, distance); // Fallback
+        MovementType type = current.type;
+        if (type == MovementType.WALK || type == MovementType.WALK_DIAGONAL) {
+            executeWalk(targetVec, distance);
+        } else if (type == MovementType.JUMP_UP) {
+            executeJumpUp(targetVec, distance);
+        } else if (type == MovementType.DROP_DOWN) {
+            executeDropDown(targetVec, distance);
+        } else if (type == MovementType.PARKOUR_JUMP) {
+            executeParkourJump(targetVec, distance);
+        } else if (type == MovementType.PILLAR_JUMP) {
+            executePillarJump(target);
+        } else if (type == MovementType.BRIDGE) {
+            executeBridge(target);
+        } else if (type == MovementType.BLOCK_BREAK) {
+            executeBlockBreak(target);
+        } else if (type == MovementType.LADDER_CLIMB) {
+            executeLadderClimb(targetVec, distance);
+        } else if (type == MovementType.SPRINT) {
+            executeSprint(targetVec, distance);
+        } else {
+            executeWalk(targetVec, distance);
         }
 
         // Check if we've reached the waypoint

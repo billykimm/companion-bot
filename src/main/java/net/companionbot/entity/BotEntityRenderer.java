@@ -1,7 +1,7 @@
 package net.companionbot.entity;
 
-import net.minecraft.client.render.entity.MobEntityRenderer;
 import net.minecraft.client.render.entity.EntityRendererFactory;
+import net.minecraft.client.render.entity.MobEntityRenderer;
 import net.minecraft.client.render.entity.model.EntityModelLayers;
 import net.minecraft.client.render.entity.model.PlayerEntityModel;
 import net.minecraft.util.Identifier;
@@ -13,8 +13,8 @@ public class BotEntityRenderer extends MobEntityRenderer<BotEntity, PlayerEntity
 
     private static final Identifier TEXTURE = Identifier.of("companion-bot", "textures/entity/bot.png");
 
+    @SuppressWarnings("unchecked")
     public BotEntityRenderer(EntityRendererFactory.Context ctx) {
-        // Use the default player model layer — no custom layer registration needed
         super(ctx, new PlayerEntityModel<>(ctx.getPart(EntityModelLayers.PLAYER), false), 0.5f);
     }
 

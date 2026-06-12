@@ -162,7 +162,7 @@ public class BotInventory {
             if (!slots[i].isEmpty()) {
                 NbtCompound tag = new NbtCompound();
                 tag.putInt("Slot", i);
-                slots[i].encodeAllowEmpty(bot.getRegistryManager(), tag);
+                slots[i].writeToNbt(tag);
                 list.add(tag);
             }
         }
@@ -170,6 +170,7 @@ public class BotInventory {
     }
 
     public void readFromNbt(NbtCompound nbt) {
+        Arrays.fill(slots, ItemStack.EMPTY);
         NbtList list = nbt.getList("BotInventory", 10);
         for (int i = 0; i < list.size(); i++) {
             NbtCompound tag = list.getCompound(i);
