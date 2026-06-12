@@ -3,7 +3,6 @@ package net.companionbot.mixin;
 import net.companionbot.controller.InputOverride;
 import net.companionbot.controller.PlayerController;
 import net.minecraft.client.input.KeyboardInput;
-import net.minecraft.client.option.GameOptions;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -14,14 +13,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * When InputOverride is enabled, we replace the vanilla key-press-based inputs
  * with our AI-calculated InputState values.
  *
- * This is the core mechanism that makes Baritone-style control work —
- * we intercept the input tick and substitute our own movement values.
+ * MC 1.21 changed KeyboardInput.tick() from tick(GameOptions) to tick(boolean, float).
+ * The boolean is "slowDown" (sneaking) and the float is a movement multiplier.
  */
 @Mixin(KeyboardInput.class)
 public abstract class KeyboardInputMixin {
 
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
-    private void onTick(GameOptions options, CallbackInfo ci) {
+    private void onTick(boolean slowDown, float f, CallbackInfo ci) {
         if (!InputOverride.getInstance().isOverriding()) {
             return; // Let vanilla handle input
         }
