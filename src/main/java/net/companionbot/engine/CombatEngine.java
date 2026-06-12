@@ -10,6 +10,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.Comparator;
@@ -169,9 +170,8 @@ public class CombatEngine {
         if (ctrl.isOnGround()) {
             // Check if there's a block in the way
             Vec3d toTarget = target.getPos().subtract(player.getPos()).normalize();
-            BlockPos ahead = BlockPos.ofFloored(
-                player.getPos().add(toTarget.multiply(1.5)));
-            if (!player.getWorld().getBlockState(ahead).isAir()) {
+            BlockPos ahead = BlockPos.ofFloored(player.getPos().add(toTarget.multiply(1.5)));
+            if (ahead != null && !player.getWorld().getBlockState(ahead).isAir()) {
                 ctrl.jump();
             }
         }

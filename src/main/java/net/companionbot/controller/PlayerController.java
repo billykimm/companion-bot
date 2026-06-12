@@ -70,12 +70,24 @@ public class PlayerController {
         inputState.moveBackward(1.0f);
     }
 
+    public void moveBackward(float amount) {
+        inputState.moveBackward(amount);
+    }
+
     public void strafeLeft() {
         inputState.strafeLeft(1.0f);
     }
 
+    public void strafeLeft(float amount) {
+        inputState.strafeLeft(amount);
+    }
+
     public void strafeRight() {
         inputState.strafeRight(1.0f);
+    }
+
+    public void strafeRight(float amount) {
+        inputState.strafeRight(amount);
     }
 
     public void sprintForward() {
@@ -210,6 +222,7 @@ public class PlayerController {
 
     /**
      * Find the best weapon in the hotbar.
+     * Checks for swords, axes, and other weapons by item type.
      * Returns the slot index, or current slot if none better.
      */
     public int findBestWeapon() {
@@ -217,24 +230,35 @@ public class PlayerController {
         if (player == null) return 0;
 
         int bestSlot = player.getInventory().selectedSlot;
-        double bestDamage = 0;
+        int bestPriority = getWeaponPriority(player.getInventory().getStack(bestSlot));
 
         for (int i = 0; i < 9; i++) {
             var stack = player.getInventory().getStack(i);
-            if (stack.isEmpty()) continue;
-            // Check if item has attack damage modifier
-            var modifiers = stack.getAttributeModifiers();
-            for (var entry : modifiers) {
-                if (entry.getAttribute().equals(net.minecraft.entity.attribute.EntityAttributes.ATTACK_DAMAGE)) {
-                    double damage = entry.getValue();
-                    if (damage > bestDamage) {
-                        bestDamage = damage;
-                        bestSlot = i;
-                    }
-                }
+            int priority = getWeaponPriority(stack);
+            if (priority > bestPriority) {
+                bestPriority = priority;
+                bestSlot = i;
             }
         }
         return bestSlot;
+    }
+
+    /**
+     * Get weapon priority for an item stack (higher = better).
+     */
+    private int getWeaponPriority(net.minecraft.item.ItemStack stack) {
+        if (stack.isEmpty()) return 0;
+        var item = stack.getItem();
+        // Netherite > Diamond > Iron > Stone/Gold > Wood
+        if (item instanceof net.minecraft.item.SwordItem sword) {
+            return 50 + sword.getMaterial().getAttackDamage();
+        }
+        if (item instanceof net.minecraft.item.AxeItem axe) {
+            return 40 + (int) axe.getMaterial().getAttackDamage();
+        }
+        if (item instanceof net.minecraft.item.TridentItem) return 45;
+        if (item instanceof net.minecraft.item.MaceItem) return 48;
+        return 0;
     }
 
     /**
@@ -247,7 +271,7 @@ public class PlayerController {
 
         for (int i = 0; i < 9; i++) {
             var stack = player.getInventory().getStack(i);
-            if (stack.getItem().isFood()) {
+            if (stack.getItem().getFoodComponent() != null) {
                 return i;
             }
         }

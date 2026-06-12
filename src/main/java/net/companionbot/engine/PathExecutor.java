@@ -195,11 +195,9 @@ public class PathExecutor {
             if (player != null) {
                 Vec3d pos = player.getPos();
                 // Simple edge detection — if the block ahead is air, jump
-                BlockPos ahead = BlockPos.ofFloored(
-                    pos.x + Math.sin(-Math.toRadians(player.getYaw())) * 0.5,
-                    pos.y - 1,
-                    pos.z + Math.cos(-Math.toRadians(player.getYaw())) * 0.5
-                );
+                double aheadX = pos.x + Math.sin(-Math.toRadians(player.getYaw())) * 0.5;
+                double aheadZ = pos.z + Math.cos(-Math.toRadians(player.getYaw())) * 0.5;
+                BlockPos ahead = BlockPos.ofFloored(new Vec3d(aheadX, pos.y - 1, aheadZ));
                 if (player.getWorld().getBlockState(ahead).isAir()) {
                     ctrl.jump();
                 }

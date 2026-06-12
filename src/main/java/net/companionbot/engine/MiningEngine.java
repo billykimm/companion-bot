@@ -216,8 +216,8 @@ public class MiningEngine {
         }
 
         // Check if block still exists
-        BlockState state = player.getWorld().getBlockState(currentOrePos);
-        if (state.isAir()) {
+        BlockState blockState = player.getWorld().getBlockState(currentOrePos);
+        if (blockState.isAir()) {
             // Block broken — collect
             collectedCount++;
             brain.sendMsg("Mined " + targetOre + " (" + collectedCount + "/" + targetCount + ")");
@@ -228,7 +228,7 @@ public class MiningEngine {
                 return;
             }
 
-            state = MiningState.COLLECTING;
+            this.state = MiningState.COLLECTING;
             return;
         }
 
@@ -237,7 +237,7 @@ public class MiningEngine {
         ctrl.lookAtBlock(currentOrePos);
 
         // Select best tool
-        int toolSlot = ctrl.findBestToolForBlock(state);
+        int toolSlot = ctrl.findBestToolForBlock(blockState);
         if (toolSlot >= 0) {
             ctrl.setHeldSlot(toolSlot);
         }
@@ -273,11 +273,9 @@ public class MiningEngine {
         PlayerController ctrl = PlayerController.getInstance();
 
         // Mine forward in a straight line
-        ctrl.lookAtBlock(player.getBlockPos().offset(
-            stripDirection == 0 ? 2 : stripDirection == 1 ? -2 : 0,
-            0,
-            stripDirection >= 2 ? (stripDirection == 2 ? 2 : -2) : 0
-        ));
+        int dx = stripDirection == 0 ? 2 : stripDirection == 1 ? -2 : 0;
+        int dz = stripDirection >= 2 ? (stripDirection == 2 ? 2 : -2) : 0;
+        ctrl.lookAtBlock(player.getBlockPos().add(dx, 0, dz));
         ctrl.moveForward(1.0f);
         ctrl.attack(); // Break blocks ahead
 
