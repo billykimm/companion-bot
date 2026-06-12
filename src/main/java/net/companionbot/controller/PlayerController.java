@@ -251,7 +251,7 @@ public class PlayerController {
         var item = stack.getItem();
         // Netherite > Diamond > Iron > Stone/Gold > Wood
         if (item instanceof net.minecraft.item.SwordItem sword) {
-            return 50 + sword.getMaterial().getAttackDamage();
+            return 50 + (int) sword.getMaterial().getAttackDamage();
         }
         if (item instanceof net.minecraft.item.AxeItem axe) {
             return 40 + (int) axe.getMaterial().getAttackDamage();
@@ -271,7 +271,7 @@ public class PlayerController {
 
         for (int i = 0; i < 9; i++) {
             var stack = player.getInventory().getStack(i);
-            if (stack.getItem().getFoodComponent() != null) {
+            if (stack.contains(net.minecraft.component.DataComponentTypes.FOOD)) {
                 return i;
             }
         }
